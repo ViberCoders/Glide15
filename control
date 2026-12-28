@@ -1,0 +1,16 @@
+Package: com.0utlier.glide15
+Name: Glide15
+Version: 1.1.0
+Architecture: iphoneos-arm64
+Section: Tweaks
+Description: Slide to unlock for iOS 15.
+ Slide left to right on the lock screen to unlock, the iOS 9 way. The Home
+ button, camera, notifications and Control Center keep working as they do on
+ stock iOS 15. Inspired by Slyd by Nepeta.
+Maintainer: 0utlier
+Author: 0utlier
+Depends: mobilesubstrate, preferenceloader, firmware (>= 15.0), firmware (<< 16.0)
+Provides: me.nepeta.slyd, com.icraze.slyd13
+Replaces: me.nepeta.slyd, com.icraze.slyd13, me.minhton.nineunlock
+Conflicts: me.nepeta.slyd, com.icraze.slyd13, me.minhton.nineunlock, me.minhton.ninels, com.slideback.tweak, xyz.skitty.sixls
+Icon: file:///var/jb/Library/PreferenceBundles/Glide15Prefs.bundle/icon-large.png
