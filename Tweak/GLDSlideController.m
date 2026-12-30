@@ -1,4 +1,5 @@
 #import "GLDSlideController.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import "../GLDShared.h"
 #import "../GLDShimmerView.h"
 #import "../GLDSlideMath.h"
@@ -19,6 +20,43 @@ static NSString *const kSlideKey = @"GLDSlide";
 }
 @end
 
+#pragma mark - Touch watcher
+
+// Notices fingers on the lock screen and nothing else. It never recognizes, so it
+// cannot block, delay or cancel anything iOS does with the same touch.
+@interface GLDSlideTouchWatcher : UIGestureRecognizer
+@end
+
+@implementation GLDSlideTouchWatcher {
+	NSInteger _fingers;
+}
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+	if (_fingers <= 0) [GLDSlideController.shared fingerDown];
+	_fingers += touches.count;
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+	_fingers -= touches.count;
+	if (_fingers > 0) return;
+	[GLDSlideController.shared fingerUp];
+	self.state = UIGestureRecognizerStateFailed;
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+	[self touchesEnded:touches withEvent:event];
+}
+
+- (void)reset {
+	[super reset];
+	if (_fingers > 0) [GLDSlideController.shared fingerUp];
+	_fingers = 0;
+}
+@end
+
 #pragma mark - Fade window
 
 @interface GLDFadeWindow : UIWindow
@@ -36,6 +74,8 @@ typedef NS_ENUM(NSInteger, GLDState) { GLDIdle, GLDSliding, GLDUnlocking };
 @implementation GLDSlideController {
 	__weak CSCoverSheetViewController *_coverSheet;
 	GLDSlideGesture *_gesture;
+	GLDSlideTouchWatcher *_watcher;
+	NSUInteger _hold;          // changes on every touch and release
 	UIVisualEffectView *_blur;
 	GLDShimmerView *_textView;
 	GLDState _state;
@@ -151,6 +191,12 @@ static void GLDMigrate(void) {
 	_gesture.delegate = self;
 	_gesture.maximumNumberOfTouches = 1;
 	[coverSheet.view addGestureRecognizer:_gesture];
+
+	[_watcher.view removeGestureRecognizer:_watcher];
+	_watcher = [[GLDSlideTouchWatcher alloc] initWithTarget:nil action:NULL];
+	_watcher.cancelsTouchesInView = NO;
+	_watcher.delaysTouchesEnded = NO;
+	[coverSheet.view addGestureRecognizer:_watcher];
 	[self setNeedsRefresh];
 }
 
@@ -169,6 +215,7 @@ static void GLDMigrate(void) {
 	CSCoverSheetView *view = self.view;
 	if (!view || _leaving) return;
 	_gesture.enabled = _enabled;
+	_watcher.enabled = _enabled;
 
 	BOOL locked = _enabled && self.isLocked;
 	BOOL showsText = locked && (_text.length || _chevron);
@@ -218,6 +265,35 @@ static void GLDMigrate(void) {
 		if ([legibility respondsToSelector:@selector(primaryColor)] && legibility.primaryColor) return legibility.primaryColor;
 	}
 	return UIColor.whiteColor;
+}
+
+#pragma mark Keeping the display on
+
+// iOS only restarts the lock screen's display timer for some touches. Here every
+// touch does: it can't run out under a finger, and starts afresh on release.
+- (void)fingerDown {
+	[self keepAwakeWhileHeld:++_hold];
+}
+
+- (void)fingerUp {
+	_hold++;
+	[self restartDisplayTimer];
+}
+
+- (void)keepAwakeWhileHeld:(NSUInteger)hold {
+	if (hold != _hold) return;
+	[self restartDisplayTimer];
+	__weak typeof(self) weakSelf = self;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+		[weakSelf keepAwakeWhileHeld:hold];
+	});
+}
+
+- (void)restartDisplayTimer {
+	if (!_enabled || !self.isLocked || self.isPasscodeVisible) return;
+	SBIdleTimerGlobalCoordinator *timer = [NSClassFromString(@"SBIdleTimerGlobalCoordinator") sharedInstance];
+	if ([timer respondsToSelector:@selector(resetIdleTimerForReason:)]) [timer resetIdleTimerForReason:@"Glide15"];
+	else if ([timer respondsToSelector:@selector(resetIdleTimer)]) [timer resetIdleTimer];
 }
 
 #pragma mark Deciding which touches are ours

@@ -143,6 +143,8 @@
 			<string>Inspired by Nepeta</string>
 			<key>footerAlignment</key>
 			<integer>1</integer>
+			<key>id</key>
+			<string>About</string>
 		</dict>
 		<dict>
 			<key>cell</key>

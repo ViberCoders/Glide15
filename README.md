@@ -1,8 +1,12 @@
-# Glide15
+<p align="center"><img src="Prefs/Resources/icon-large.png" width="96" alt="Glide15 icon"></p>
+
+<h1 align="center">Glide15</h1>
 
 Slide to unlock for iOS 15 on rootless jailbreaks (Dopamine). Swipe left to right on the lock screen, the iOS 9 way.
 
 Nothing else changes: the Home button and Touch ID still unlock, the camera still opens from the right, and notifications and Control Center behave as they do on stock iOS 15. It replaces the left to right swipe that used to open Today View, and on phones without a Home button you choose what swiping up does.
+
+Touching the lock screen also keeps it awake: the display timer starts over each time you let go, even on phones without tap to wake.
 
 Inspired by [Slyd](https://github.com/s8ngyu/Slyd) by Nepeta.
 

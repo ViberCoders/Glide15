@@ -1,6 +1,6 @@
 Package: com.0utlier.glide15
 Name: Glide15
-Version: 1.1.0
+Version: 1.2.0
 Architecture: iphoneos-arm64
 Section: Tweaks
 Description: Slide to unlock for iOS 15.
@@ -13,4 +13,5 @@ Depends: mobilesubstrate, preferenceloader, firmware (>= 15.0), firmware (<< 16.
 Provides: me.nepeta.slyd, com.icraze.slyd13
 Replaces: me.nepeta.slyd, com.icraze.slyd13, me.minhton.nineunlock
 Conflicts: me.nepeta.slyd, com.icraze.slyd13, me.minhton.nineunlock, me.minhton.ninels, com.slideback.tweak, xyz.skitty.sixls
-Icon: file:///var/jb/Library/PreferenceBundles/Glide15Prefs.bundle/icon-large.png
+Icon: https://raw.githubusercontent.com/ViberCoders/Glide15/main/Prefs/Resources/icon-large.png
+Homepage: https://github.com/ViberCoders/Glide15

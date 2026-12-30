@@ -40,7 +40,7 @@ class World(Emu):
                    teachableMomentsContainerView=s.teach, fixedFooterView=s.footer, modalPresentationView=s.modal, backgroundView=s.bg)
         s.vc = Rec(); s.vc.cls = 'CSCoverSheetViewController'; s.mgr = Rec(); s.mgr.cls = 'SBLockScreenManager'
         s.pan = Rec(); s.pan.cls = 'UIScrollViewPanGestureRecognizer'; s.pan.view = s.scroll
-        s.gesture = None; s.tx = s.vx = s.vy = 0.0; s.state = 0
+        s.gesture = s.watcher = None; s.pokes = []; s.tx = s.vx = s.vy = 0.0; s.state = 0
         for i in [x for x in s.b.sections if x.name == '__mod_init_func']:
             for k in range(i.size // 8): s.call(s.r64(BASE + i.virtual_address + 8 * k))
         s.hook('CSCoverSheetViewController', 'viewDidLoad', s.vc)
@@ -92,6 +92,7 @@ class World(Emu):
             if sel == 'dictionaryWithContentsOfFile:': return None
             if sel == 'weakObjectsHashTable': r = Rec(); r.cls = 'NSHashTable'; r.items = []; return r
             if sel == 'mainScreen': r = Rec(); r.cls = 'UIScreen'; return r
+            if name == 'SBIdleTimerGlobalCoordinator': r = Rec(); r.cls = 'timer'; return r
             if name == 'SBControlCenterController': return s.cc
             if name == 'CATransaction':
                 if sel == 'begin': s.comp = None
@@ -146,6 +147,14 @@ class World(Emu):
             if sel == 'legibilitySettings': r = Rec(); r.cls = '_UILegibilitySettings'; return r
         if sel == 'primaryColor': s.pc = getattr(s, 'pc', Rec()); return s.pc
         if sel == 'isEqual:': return int(o is A(0))
+        if name == 'timer':
+            assert sel in ('resetIdleTimerForReason:', 'resetIdleTimer'); s.pokes.append(round(s.now, 1)); return
+        if name == 'GLDSlideTouchWatcher':
+            if sel == 'initWithTarget:action:': s.watcher = o; o.view = None; o.on = 1; o.set = {}; return o
+            if sel == 'setEnabled:': o.on = x(2) & 1; return
+            if sel == 'view': return o.view
+            if sel.startswith('set'): o.set[sel] = x(2) & 0xff; return
+        if name == 'NSSet': return 1
         if name == 'GLDSlideGesture':
             if sel == 'initWithTarget:action:': o.sel = s.cstr(x(3)); s.gesture = o; o.view = None; o.on = 1; return o
             if sel == 'setDelegate:': s.ctl = A(0); return
@@ -204,6 +213,9 @@ class World(Emu):
     def dismiss(s, gesture=0):      # what iOS does after unlocking; returns the animated flags it ends up with
         s.call(s.hooks[('SBCoverSheetPresentationManager', 'setCoverSheetPresented:animated:options:withCompletion:')], s.mgr, 0, 0, 1, 0, 0); a = s.origargs[1] & 1
         s.call(s.hooks[('SBCoverSheetSlidingViewController', 'setPresented:forUserGesture:animated:withCompletion:')], s.mgr, 0, 0, gesture, 1, 0); return a, s.origargs[2] & 1
+    def finger(s, what):
+        t = Rec(); t.cls = 'NSSet'; s.keep.append(t)
+        if s.watcher.on: s.call(s.imp[('GLDSlideTouchWatcher', False, f'touches{what}:withEvent:')], s.watcher, 0, t, 0)
     def swipeup(s, *steps):         # returns how many events reached iOS
         n = len(s.log); g = Rec(); g.cls = 'swipe'; s.keep.append(g)
         for g.state, g.y in steps or ((1, -5), (2, -25), (2, -60), (2, -200), (3, -300)):
@@ -284,6 +296,24 @@ def hints_and_dots_can_stay():
 def hidden_things_return_in_notification_center():
     w = World(); w.locked = False; w.hook('CSCoverSheetView', 'layoutSubviews', w.view); w.runlater(.01); assert not (w.shake.hidden or w.swipehint.hidden or w.dots.hidden)
 @test
+def touches_keep_the_display_on():
+    w = World(); assert w.pokes == []; w.finger('Began'); w.runlater(5); w.finger('Ended'); t = round(w.now, 1)
+    assert w.pokes == [0, 2, 4, t], w.pokes; w.runlater(60); assert w.pokes[-1] == t, 'timer runs normally after release'
+    for i in range(30): w.finger('Began'); w.runlater(.3); w.finger('Ended'); t = round(w.now, 1); assert w.pokes[-1] == t; w.runlater(4)
+    w.finger('Began'); w.finger('Cancelled'); n = len(w.pokes); w.runlater(30); assert len(w.pokes) == n
+@test
+def touch_watcher_never_interferes():
+    w = World(); assert w.watcher.set['setCancelsTouchesInView:'] == 0 and w.watcher.set['setDelaysTouchesEnded:'] == 0
+    for q in ('canPreventGestureRecognizer:', 'canBePreventedByGestureRecognizer:'): assert not w.call(w.imp[('GLDSlideTouchWatcher', False, q)], w.watcher, 0, w.pan) & 1
+@test
+def display_timer_is_stock_when_unlocked_disabled_or_typing_passcode():
+    w = World(); w.locked = False; w.finger('Began'); w.finger('Ended'); w.locked = w.passvis = True; w.finger('Began'); w.finger('Ended'); assert w.pokes == []
+    w = World({'Enabled': 0}); w.finger('Began'); w.finger('Ended'); assert w.pokes == []
+@test
+def one_version_number_everywhere():
+    import os, plistlib; r = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+    v = plistlib.load(open(r + '/Prefs/Resources/Info.plist', 'rb'))['CFBundleShortVersionString']; assert f'Version: {v}\n' in open(r + '/control').read()
+@test
 def slide_fades_instead_of_sliding_up():
     w = World(); w.drag(200, 100); w.runlater(.2); assert w.dismiss() == (0, 0) and len(w.windows) == 1 and w.windows[0].alpha == 0 and not w.windows[0].hidden
     w.hook('CSCoverSheetViewController', 'viewDidDisappear:', w.vc, 0); w.runlater(1); assert w.windows[0].hidden; assert w.dismiss() == (1, 1) and len(w.windows) == 1
@@ -324,10 +354,10 @@ def refused_unlock_gives_lock_screen_back(): w = World(broken=[R, F]); w.drag(22
 def survives_missing_private_methods():
     every = [R, F, 'isUIUnlocking', '_isPasscodeVisible', 'isPasscodeLockVisible', 'legibilitySettings', 'sharedInstanceIfExists', '_setUILocked:',
              'callToActionShakeView', '_indexOfMainPage', 'scrollView', 'mainPageView', 'dateView', 'fixedFooterView', 'modalPresentationView', 'backgroundView',
-             'proudLockContainerView', 'quickActionsView', 'teachableMomentsContainerView', 'pageControl', 'callToActionLabelContainerView', 'allowShowTransition', 'isVisible', 'presentAnimated:',
+             'proudLockContainerView', 'quickActionsView', 'teachableMomentsContainerView', 'pageControl', 'callToActionLabelContainerView', 'allowShowTransition', 'isVisible', 'presentAnimated:', 'resetIdleTimerForReason:', 'resetIdleTimer',
              'setPresented:forUserGesture:animated:withCompletion:', 'setCoverSheetPresented:animated:options:withCompletion:', '_handleDismissGesture:']
     for g in [[e] for e in every] + [every]:
-        w = World({'Text': 'x'}, gone=g); w.drag(220, 0); w.runlater(4); assert not w.blur() and w.shift() == (0, 0, 0), g
+        w = World({'Text': 'x'}, gone=g); w.finger('Began'); w.drag(220, 0); w.finger('Ended'); w.runlater(4); assert not w.blur() and w.shift() == (0, 0, 0), g
     w = World(gone=['isUILocked']); assert not w.receives(w.list)
 @test
 def never_hooks_home_button_or_passcode():

@@ -10,5 +10,7 @@
 - (BOOL)shouldFadeOut;              // YES when a slide, not the Home button, is unlocking
 - (void)fadeOut;                    // cover the screen with a picture of itself and fade it
 - (BOOL)handlesSwipeUp:(UIPanGestureRecognizer *)gesture;
+- (void)fingerDown;
+- (void)fingerUp;
 - (void)reset;              // put everything back where iOS had it, right now
 @end

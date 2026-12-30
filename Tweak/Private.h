@@ -32,6 +32,12 @@
 - (void)presentAnimated:(BOOL)animated;
 @end
 
+@interface SBIdleTimerGlobalCoordinator : NSObject
++ (instancetype)sharedInstance;
+- (void)resetIdleTimerForReason:(NSString *)reason;
+- (void)resetIdleTimer;
+@end
+
 @interface SBCoverSheetPresentationManager : NSObject
 @end
 

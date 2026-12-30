@@ -13,18 +13,44 @@ extern char **environ;
 @implementation GLDRootListController
 
 - (NSArray *)specifiers {
-	if (!_specifiers) _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+	if (!_specifiers) {
+		_specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+		NSString *version = [[NSBundle bundleForClass:self.class] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+		for (PSSpecifier *specifier in _specifiers) {
+			if (![specifier.identifier isEqualToString:@"About"]) continue;
+			[specifier setProperty:[NSString stringWithFormat:@"Inspired by Nepeta\nVersion %@", version] forKey:@"footerText"];
+		}
+	}
 	return _specifiers;
 }
 
 - (void)viewDidLoad {
 	[super viewDidLoad];
+	self.navigationItem.titleView = [self titleWithIcon];
+
 	// The shining "slide to unlock" that Slyd had at the top of its page.
 	GLDShimmerView *header = [[GLDShimmerView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 110)];
 	header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 	[header setText:@"slide to unlock" chevron:YES color:UIColor.labelColor];
 	self.table.tableHeaderView = header;
 	self.table.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+}
+
+- (UIView *)titleWithIcon {
+	UIImage *image = [UIImage imageNamed:@"icon" inBundle:[NSBundle bundleForClass:self.class] compatibleWithTraitCollection:nil];
+	UIImageView *icon = [[UIImageView alloc] initWithImage:image];
+	icon.contentMode = UIViewContentModeScaleAspectFit;
+	[icon.widthAnchor constraintEqualToConstant:26].active = YES;
+	[icon.heightAnchor constraintEqualToConstant:26].active = YES;
+
+	UILabel *name = [UILabel new];
+	name.text = @"Glide15";
+	name.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+
+	UIStackView *title = [[UIStackView alloc] initWithArrangedSubviews:@[icon, name]];
+	title.spacing = 8;
+	title.alignment = UIStackViewAlignmentCenter;
+	return title;
 }
 
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
